@@ -11,7 +11,7 @@ Radi samo u LibreOfficeu (UNO).
 from pse import grid, card
 from core import elements as E
 from core import insert, source, ui
-from core.i18n import t
+from core.i18n import t, tc
 from molviz.dialog_mol import _Click, _ctl, _svg_to_url  # dijeljeni helperi
 
 MODES = [("Element card", "card"), ("Period", "period"),
@@ -41,24 +41,24 @@ def _pick_color(ctx, cur_hex):
 def _resolve(mode, q, theme, title=None, align="left", color=None):
     """Vrati (svg, name, src, width_mm) za zadani mod; ili baci grešku."""
     if mode == "table":
-        ttl = title or t("Periodic table of elements")
+        ttl = title or tc("Periodic table of elements")
         svg = grid.render_table(theme, title=ttl, title_align=align, title_color=color)
-        return (svg, t("Periodic table"),
+        return (svg, tc("Periodic table"),
                 source.make_source("pse", theme=theme, title=ttl, align=align,
                                    color=color), insert.FULL_W_MM)
     if mode == "period":
         pn = int(q)
-        return (grid.render_period(pn, theme), t("Period %d") % pn,
+        return (grid.render_period(pn, theme), tc("Period %d") % pn,
                 source.make_source("period", p=pn, theme=theme), insert.FULL_W_MM)
     if mode == "group":
         gn = int(q)
-        return (grid.render_group(gn, theme), t("Group %d") % gn,
+        return (grid.render_group(gn, theme), tc("Group %d") % gn,
                 source.make_source("group", g=gn, theme=theme), 28)
     # card
     el = E.by_symbol(q) or E.by_name(q)
     if el is None:
         raise ValueError(t("Unknown element or number: %s") % q)
-    return (card.render_card(el, theme), t("Element card %s") % el.sym,
+    return (card.render_card(el, theme), tc("Element card %s") % el.sym,
             source.make_source("card", symbol=el.sym, theme=theme), insert.FULL_W_MM)
 
 
@@ -87,7 +87,7 @@ def run(ctx, init=None, shape=None):
 
     # kontrole naslova (koriste se za "Cijeli sustav")
     _ctl(dm, "FixedText", "l_ti", 6, 106, 200, 9, Label=t("Title:"))
-    _ctl(dm, "Edit", "title", 6, 117, 180, 14, Text=t("Periodic table of elements"))
+    _ctl(dm, "Edit", "title", 6, 117, 180, 14, Text=tc("Periodic table of elements"))
     _ctl(dm, "FixedText", "l_al", 6, 137, 90, 9, Label=t("Align:"))
     _ctl(dm, "ListBox", "align", 6, 148, 90, 14, Dropdown=True,
          StringItemList=tuple(t(a[0]) for a in ALIGN))

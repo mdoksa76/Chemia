@@ -29,7 +29,7 @@ from molviz.render import build_molecule
 BASE = "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
 AUTOCOMPLETE = "https://pubchem.ncbi.nlm.nih.gov/rest/autocomplete/compound"
 _UA = "ChemiaLO/0.1 (LibreOffice extension)"
-_TIMEOUT = 12
+_TIMEOUT = 8
 
 PROPS = "MolecularFormula,MolecularWeight,IUPACName,ExactMass,Charge,ConnectivitySMILES,InChIKey"
 
@@ -190,33 +190,111 @@ def autocomplete(term, limit=10):
         return []
 
 
-def resolve(query):
+def resolve(query, max_candidates=14):
     """
-    Lookup kaskada. Vraća rječnik:
-      {'cids': [...], 'source': 'name|smiles|formula', 'suggestions': [...]}
-    'cids' s više članova = korisnik bira (izomeri/kandidati). Prazan 'cids' +
-    'suggestions' = vjerojatan tipfeler; ponudi prijedloge.
+    Široki lookup. Skuplja što širi skup kandidata i spaja ih (dedupe, redoslijed):
+      1. točno ime (name/)
+      2. struktura (smiles/, formula/) ako upit liči na SMILES/formulu
+      3. autocomplete — UVIJEK (ne samo kad name promaši): daje obitelj
+         (npr. "insulin" → glargine/lispro/human) i najsličnije kod tipfelera;
+         svaki prijedlog se razriješi ime→CID
+
+    Vraća {'cids': [...], 'source': ..., 'suggestions': [...]}. 'cids' s više
+    članova = korisnik bira u candidate listi. Prazan 'cids' + 'suggestions' =
+    ništa nije razriješeno, ali ponudi prijedloge.
     """
     q = query.strip()
-    cids = find_cids_by_name(q)
-    if cids:
-        return {'cids': cids, 'source': 'name', 'suggestions': []}
+    cids, seen = [], set()
 
+    def add(new):
+        for c in new or []:
+            if c not in seen:
+                seen.add(c)
+                cids.append(c)
+
+    # 1. točno ime
+    add(find_cids_by_name(q))
+    source = 'name' if cids else None
+
+    # 2. struktura
     if looks_like_structure(q):
-        cids = find_cids_by_smiles(q)
-        if cids:
-            return {'cids': cids, 'source': 'smiles', 'suggestions': []}
-        cids = find_cids_by_formula(q)
-        if cids:
-            return {'cids': cids, 'source': 'formula', 'suggestions': []}
+        s = find_cids_by_smiles(q)
+        add(s)
+        if s and source is None:
+            source = 'smiles'
+        f = find_cids_by_formula(q)
+        add(f)
+        if f and source is None:
+            source = 'formula'
 
-    sugg = autocomplete(q)
-    if sugg:
-        # probaj prvi prijedlog kao ime
-        cids = find_cids_by_name(sugg[0])
-        return {'cids': cids, 'source': 'autocomplete', 'suggestions': sugg}
+    # 3. autocomplete — širina + tipfeleri (uvijek). Razrješavanje ime→CID je
+    # po jedan poziv, pa prvi batch ograničen na 6 (brzina); ostatak imena se
+    # vraća u 'suggestions' za "Traži više". 'used' = koliko ih je potrošeno.
+    sugg = autocomplete(q, limit=20)
+    used = 0
+    for name in sugg:
+        if used >= 6 or len(cids) >= max_candidates:
+            break
+        add(find_cids_by_name(name)[:1])
+        used += 1
+    if cids and source is None:
+        source = 'autocomplete'
 
-    return {'cids': [], 'source': None, 'suggestions': []}
+    return {'cids': cids[:max_candidates], 'source': source,
+            'suggestions': sugg, 'used': used}
+
+
+def resolve_names(names, exclude_cids=(), limit=6):
+    """
+    Za "Traži više": razriješi sljedeća autocomplete imena u CID-ove, preskačući
+    već viđene. Vrati (novi_cids, potrošeno_imena).
+    """
+    seen = set(exclude_cids)
+    out = []
+    consumed = 0
+    for name in names:
+        if len(out) >= limit:
+            break
+        consumed += 1
+        for c in find_cids_by_name(name)[:1]:
+            if c not in seen:
+                seen.add(c)
+                out.append(c)
+    return out, consumed
+
+
+def fetch_properties_many(cids):
+    """Batch: formula + IUPAC za više CID-ova u JEDNOM pozivu → {cid: {...}}."""
+    if not cids:
+        return {}
+    csv = ",".join(str(c) for c in cids)
+    out = {}
+    try:
+        d = _get_json("%s/compound/cid/%s/property/MolecularFormula,IUPACName/JSON"
+                      % (BASE, csv))
+        for p in d.get("PropertyTable", {}).get("Properties", []):
+            out[p.get("CID")] = {"formula": p.get("MolecularFormula"),
+                                 "iupac": p.get("IUPACName")}
+    except Exception:
+        pass
+    return out
+
+
+def fetch_titles_many(cids):
+    """Batch: prijateljski Title za više CID-ova u JEDNOM pozivu → {cid: title}."""
+    if not cids:
+        return {}
+    csv = ",".join(str(c) for c in cids)
+    out = {}
+    try:
+        d = _get_json("%s/compound/cid/%s/description/JSON" % (BASE, csv))
+        for info in d.get("InformationList", {}).get("Information", []):
+            cid = info.get("CID")
+            if info.get("Title") and cid not in out:
+                out[cid] = info["Title"]
+    except Exception:
+        pass
+    return out
 
 
 def fetch_record(cid):

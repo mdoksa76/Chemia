@@ -6,7 +6,7 @@ print-friendly (light/transparent by default), consistent look across both
 layers. Image inserts identically in all four apps; data reads from a shared
 core. Croatian author; English UI (more languages planned).
 
-**Version 0.9.0 · GPL-3.0**
+**Version 0.9.5 · GPL-3.0**
 
 Two layers over a shared core:
 

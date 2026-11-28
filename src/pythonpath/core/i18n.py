@@ -12,21 +12,53 @@ Nazivi elemenata dolaze iz dataseta koji je dvojezičan:
 element_name(el) vrati pravi po trenutnom jeziku.
 """
 
-LOCALE = "en"          # baza; mijenja se preko set_locale / detect_locale
-# Zasad SAMO engleski. Katalozi (npr. hr) ostaju kao podloga; za uvođenje
-# jezika dodaj kod ovdje (npr. "de", "it", "es", "fr") i pripadni katalog.
-_SUPPORTED = ("en",)
+# Dva neovisna jezika:
+#   UI_LOCALE   — sučelje (dijalozi): prevodi se, prati jezik LibreOfficea.
+#   CARD_LOCALE — kemijska kartica/mreža (SVG koji ide u dokument) i nazivi
+#                 elemenata: zasad zaključan na engleski. Formula i podaci iz
+#                 PubChema su ionako internacionalni; lokalizaciju kartice
+#                 (uklj. imena elemenata) otključavamo u koraku 2.
+UI_LOCALE = "en"
+CARD_LOCALE = "en"
+# Jezici za sučelje. Za novi UI jezik: dodaj katalog u _CATALOGS i kod ovdje.
+_UI_SUPPORTED = ("en", "hr")
+# Jezici za karticu (labele + imena elemenata). Kartica po defaultu prati UI;
+# za novi jezik treba katalog + tablica imena elemenata (el.name). Naziv
+# MOLEKULE nije ovdje — on je izvorni (PubChem) i mijenja ga korisnik ručno.
+_CARD_SUPPORTED = ("en", "hr")
+
+# kompat: stari kod koji je čitao LOCALE dobiva UI jezik
+LOCALE = UI_LOCALE
 
 
 def set_locale(code):
-    global LOCALE
+    """
+    Postavi jezik SUČELJA (dijalozi). Kartica po defaultu prati UI jezik; za
+    razdvajanje (npr. englesko sučelje + hrvatski dokument) pozovi poslije
+    set_card_locale().
+    """
+    global UI_LOCALE, LOCALE, CARD_LOCALE
+    norm = (code or "en").split("-")[0].split("_")[0].lower()
+    UI_LOCALE = norm if norm in _UI_SUPPORTED else "en"
+    LOCALE = UI_LOCALE
+    CARD_LOCALE = norm if norm in _CARD_SUPPORTED else "en"
+    return UI_LOCALE
+
+
+def set_card_locale(code):
+    """Postavi jezik KARTICE (korak 2). Zasad prihvaća samo podržane."""
+    global CARD_LOCALE
     code = (code or "en").split("-")[0].split("_")[0].lower()
-    LOCALE = code if code in _SUPPORTED else "en"
-    return LOCALE
+    CARD_LOCALE = code if code in _CARD_SUPPORTED else "en"
+    return CARD_LOCALE
 
 
 def get_locale():
-    return LOCALE
+    return UI_LOCALE
+
+
+def get_card_locale():
+    return CARD_LOCALE
 
 
 def detect_locale(ctx):
@@ -59,9 +91,11 @@ _HR = {
     # dijalog molekule
     "MolViz — molecule": "MolViz — molekula",
     "Molecule (name or SMILES):": "Molekula (naziv ili SMILES):",
-    "Candidates:": "Kandidati:",
+    "Candidates:": "Kandidati:", "Name:": "Naziv:",
     "Style:": "Stil:", "Angle:": "Kut:", "Theme:": "Tema:",
     "Data panel": "Podatkovni panel", "Preview:": "Pretpregled:",
+    "More": "Više",
+    "Layout:": "Raspored:", "Compact": "Kompaktno", "Poster": "Poster",
     "Wireframe": "Žičani",
     "Native (from PubChem)": "Native (iz PubChema)", "Front": "Sprijeda",
     "Side": "Sa strane", "Top": "Odozgo", "Isometric": "Izometrija",
@@ -114,10 +148,17 @@ _CATALOGS = {"hr": _HR}
 
 
 def t(s):
-    """Prevedi engleski string na trenutni jezik (fallback: engleski)."""
-    if LOCALE == "en":
+    """Prevedi string SUČELJA na UI jezik (fallback: engleski)."""
+    if UI_LOCALE == "en":
         return s
-    return _CATALOGS.get(LOCALE, {}).get(s, s)
+    return _CATALOGS.get(UI_LOCALE, {}).get(s, s)
+
+
+def tc(s):
+    """Prevedi string KARTICE na jezik kartice (zasad uvijek engleski)."""
+    if CARD_LOCALE == "en":
+        return s
+    return _CATALOGS.get(CARD_LOCALE, {}).get(s, s)
 
 
 # ---------------------------------------------------------------------------
@@ -141,8 +182,8 @@ _STATE_HR = {"kruto": "kruto", "kaplj": "tekuće", "plin": "plinovito"}
 
 
 def element_name(el):
-    """Naziv elementa po jeziku (HR: el.name, EN: el.latin)."""
-    return el.name if LOCALE == "hr" else el.latin
+    """Naziv elementa po jeziku KARTICE (HR: el.name, EN: el.latin)."""
+    return el.name if CARD_LOCALE == "hr" else el.latin
 
 
 def element_name_other(el):
@@ -150,19 +191,19 @@ def element_name_other(el):
     Naziv na drugom jeziku za podnaslov. Samo u hrvatskom (engleski kao koristan
     cross-ref). U engleskom se ne prikazuje (bez hrvatskog u EN kartici).
     """
-    if LOCALE != "hr":
+    if CARD_LOCALE != "hr":
         return None
     other = el.latin
     return other if other != element_name(el) else None
 
 
 def category_name(cat):
-    table = _CATEGORY_HR if LOCALE == "hr" else _CATEGORY_EN
+    table = _CATEGORY_HR if CARD_LOCALE == "hr" else _CATEGORY_EN
     return table.get(cat, cat)
 
 
 def state_name(state):
-    table = _STATE_HR if LOCALE == "hr" else _STATE_EN
+    table = _STATE_HR if CARD_LOCALE == "hr" else _STATE_EN
     return table.get(state, state)
 
 
@@ -179,22 +220,38 @@ def group_name(g):
     """Naziv grupe po svojstvima; None ako ga nema. 3–12 → 'prijelazni metali'."""
     g = int(g)
     if 3 <= g <= 12:
-        return t("Transition metals")
-    table = _GROUP_HR if LOCALE == "hr" else _GROUP_EN
+        return tc("Transition metals")
+    table = _GROUP_HR if CARD_LOCALE == "hr" else _GROUP_EN
     return table.get(g)
 
 
 if __name__ == "__main__":
+    # --- engleski: sve englesko ---
     assert set_locale("en") == "en"
     assert t("Search") == "Search"
+    assert tc("QUANTITIES") == "QUANTITIES"
     assert category_name("noble") == "Noble gas"
     assert state_name("kaplj") == "liquid"
-    # zasad samo engleski: hr se mapira na en (fallback)
-    assert set_locale("hr-HR") == "en"
-    assert t("Search") == "Search"
-    assert category_name("noble") == "Noble gas"
+
+    # --- hrvatski: UI i kartica prate jezik, imena elemenata prevedena ---
+    assert set_locale("hr-HR") == "hr"               # UI hrvatski
+    assert get_card_locale() == "hr"                 # kartica prati UI
+    assert t("Search") == "Traži"                    # dijalog: prevedeno
+    assert t("Insert") == "Umetni"
+    assert tc("QUANTITIES") == "VELIČINE"            # labela kartice: prevedeno
+    assert tc("COMPOSITION (mass fractions)") == "SASTAV (maseni udjeli)"
+    assert category_name("noble") == "Plemeniti plin"  # podaci elementa: HR
+    assert state_name("kaplj") == "tekuće"
     assert t("Nonexistent key") == "Nonexistent key"  # fallback
-    # hr katalog i dalje postoji kao podloga za buduće jezike
-    assert "Traži" in _HR.values()
+
+    # --- razdvajanje: hrvatski UI, engleska kartica (budući scenarij) ---
+    set_locale("hr")
+    assert set_card_locale("en") == "en"
+    assert t("Search") == "Traži" and tc("QUANTITIES") == "QUANTITIES"
+    assert category_name("noble") == "Noble gas"
+
+    # --- nepodržan jezik → engleski ---
+    assert set_locale("de") == "en" and get_card_locale() == "en"
+
     set_locale("en")
-    print("i18n.py OK — samo engleski aktivan; hr katalog ostaje kao podloga.")
+    print("i18n.py OK — UI+kartica prate jezik (en/hr); naziv molekule izvorni.")

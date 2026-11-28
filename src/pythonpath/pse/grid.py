@@ -13,7 +13,7 @@ tamna). Boje polja = kategorija elementa (konzistentno s karticom i legendom).
 
 from core import elements as E
 from core.svgkit import SvgDoc, theme as _theme, esc, MONO
-from core.i18n import t, group_name
+from core.i18n import tc, group_name
 
 CELL = 46          # stranica polja
 GAP = 3            # razmak
@@ -119,7 +119,7 @@ def render_group(g, theme_name=None, title=None):
     g = int(g)
     els = E.group(g)
     if title is None:
-        title = t("Group %d") % g
+        title = tc("Group %d") % g
     gname = group_name(g)            # naziv po svojstvima (ili None)
     lm = 24 if gname else 0          # lijevi prostor za rotirani naziv
     title_h = 24
@@ -150,7 +150,7 @@ def render_period(p, theme_name=None, title=None):
     main = [e for e in E.period(p) if e.group is not None]
     fblock = [e for e in E.period(p) if e.group is None]
     if title is None:
-        title = t("Period %d") % p
+        title = tc("Period %d") % p
 
     cols = 18
     title_h = 24

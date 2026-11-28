@@ -79,48 +79,75 @@ def _radius_A(sym, style):
 # ---------------------------------------------------------------------------
 #  Render
 # ---------------------------------------------------------------------------
+def molecule_extent(mol, style='ball', rot_x=0.0, rot_y=0.0):
+    """2D bounding-box (bw, bh) u ångströmima (uklj. polumjere) za zadani kut."""
+    m = _rot_matrix(rot_x, rot_y)
+    minx = miny = 1e9
+    maxx = maxy = -1e9
+    for a in mol['atoms']:
+        x, y, _z = _apply(m, a['x'], a['y'], a['z'])
+        rA = _radius_A(a['sym'], style)
+        minx = min(minx, x - rA); maxx = max(maxx, x + rA)
+        miny = min(miny, y - rA); maxy = max(maxy, y + rA)
+    return max(maxx - minx, 1e-6), max(maxy - miny, 1e-6)
+
+
 def render_molecule(mol, style='ball', theme_name=None, rot_x=0.35, rot_y=0.6,
-                    size=440, labels=True):
+                    size=440, labels=True, width=None, height=None, pad_frac=0.09):
+    """
+    Nacrta molekulu u platno W×H (default kvadrat 'size'). Fit je po stvarnom
+    2D bounding-boxu uz padding sa svih strana (pad_frac), pa molekula popuni
+    okvir bez obzira na oblik (plosnata/izdužena) i nikad ne dira rub.
+    """
     atoms = mol['atoms']
     bonds = mol['bonds']
     if not atoms:
         raise ValueError("Prazna molekula")
 
+    W = width or size
+    H = height or size
     m = _rot_matrix(rot_x, rot_y)
 
-    # rotiraj, izračunaj opseg (uključi polumjere za space-fill da stane)
+    # rotiraj + bounding-box (x,y,z s polumjerima)
     rot = []
-    maxext = 1e-6
+    minx = miny = minz = 1e9
+    maxx = maxy = maxz = -1e9
     for a in atoms:
         x, y, z = _apply(m, a['x'], a['y'], a['z'])
         rA = _radius_A(a['sym'], style)
         rot.append({'sym': a['sym'], 'x': x, 'y': y, 'z': z, 'rA': rA})
-        maxext = max(maxext, math.hypot(x, y) + rA)
+        minx = min(minx, x - rA); maxx = max(maxx, x + rA)
+        miny = min(miny, y - rA); maxy = max(maxy, y + rA)
+        minz = min(minz, z); maxz = max(maxz, z)
+    bw = max(maxx - minx, 1e-6)
+    bh = max(maxy - miny, 1e-6)
+    cx, cy, cz = (minx + maxx) / 2, (miny + maxy) / 2, (minz + maxz) / 2
 
-    world = (size * 0.46) / maxext  # px po ångströmu
+    padx, pady = W * pad_frac, H * pad_frac
+    world = min((W - 2 * padx) / bw, (H - 2 * pady) / bh)  # px po Å, fit u okvir
 
-    # projekcija (blaga perspektiva po dubini)
+    # projekcija (blaga perspektiva), centrirano na bbox
     proj = []
     for r in rot:
-        zpx = r['z'] * world
+        zpx = (r['z'] - cz) * world
         s = FOV / (FOV + zpx)
         proj.append({
             'sym': r['sym'],
-            'px': r['x'] * world * s,
-            'py': r['y'] * world * s,
+            'px': (r['x'] - cx) * world * s,
+            'py': (r['y'] - cy) * world * s,
             'pz': zpx,
             'ps': s,
             'r': r['rA'] * world * s,
         })
 
-    doc = SvgDoc(size, size, theme_name, x0=-size / 2, y0=-size / 2)
+    doc = SvgDoc(W, H, theme_name, x0=-W / 2, y0=-H / 2)
     th = doc.th
 
     # blijedosiva podloga da se bijeli atomi (H, odsjaji) ne izgube na bijelom;
     # transparentnu temu poštujemo (bez podloge)
     if th['bg'] is not None:
         panel = MOL_PANEL_DARK if th['bg'] == '#0a0a0f' else MOL_PANEL_LIGHT
-        doc.rect(-size / 2, -size / 2, size, size, fill=panel, rx=size * 0.03)
+        doc.rect(-W / 2, -H / 2, W, H, fill=panel, rx=min(W, H) * 0.03)
 
     # objekti za dubinsko sortiranje (daleko prvo)
     objs = []

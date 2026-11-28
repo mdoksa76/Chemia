@@ -14,7 +14,7 @@ Atomski model portan iz web verzije: deterministično pakiranje nukleona
 import math
 from core import elements as E
 from core.svgkit import SvgDoc
-from core.i18n import t, element_name, element_name_other, category_name, state_name
+from core.i18n import tc, element_name, element_name_other, category_name, state_name
 
 PROTON = '#E24B4A'
 NEUTRON = '#888780'
@@ -106,28 +106,28 @@ def card_data(el):
     """
     Sekcije kao [(section_id, [(label, value), ...]), ...]. section_id je
     stabilan engleski ključ (za lookup); labeli i vrijednosti su već lokalizirani
-    preko t(). Izvor i za SVG tablicu i za native (uređivo) umetanje.
+    preko tc() (kartični sloj). Izvor i za SVG tablicu i za native umetanje.
     """
     A = round(E.parse_mass(el.mass))
     N = A - el.z
-    grp = str(el.group) if el.group is not None else t('f-block')
+    grp = str(el.group) if el.group is not None else tc('f-block')
     basic = [
-        (t('Atomic number'), str(el.z)),
-        (t('Atomic mass'), '%s u' % el.mass),
-        (t('Period / group'), '%d / %s' % (el.period, grp)),
-        (t('State'), state_name(el.state)),
-        (t('Electronegativity'), ('%.2f' % el.eneg) if el.eneg is not None else '—'),
+        (tc('Atomic number'), str(el.z)),
+        (tc('Atomic mass'), '%s u' % el.mass),
+        (tc('Period / group'), '%d / %s' % (el.period, grp)),
+        (tc('State'), state_name(el.state)),
+        (tc('Electronegativity'), ('%.2f' % el.eneg) if el.eneg is not None else '—'),
     ]
     structure = [
-        (t('Protons'), str(el.z)),
-        (t('Neutrons (most common)'), str(N) if N >= 0 else '—'),
-        (t('Electrons'), str(el.z)),
-        (t('Atomic radius'), ('%d pm' % el.radius) if el.radius else '—'),
-        (t('Oxidation states'), el.oxid),
+        (tc('Protons'), str(el.z)),
+        (tc('Neutrons (most common)'), str(N) if N >= 0 else '—'),
+        (tc('Electrons'), str(el.z)),
+        (tc('Atomic radius'), ('%d pm' % el.radius) if el.radius else '—'),
+        (tc('Oxidation states'), el.oxid),
     ]
     config = [
-        (t('Configuration'), el.config),
-        (t('Shells'), ' · '.join('%s=%d' % (E.SHELL_NAMES[i], n)
+        (tc('Configuration'), el.config),
+        (tc('Shells'), ' · '.join('%s=%d' % (E.SHELL_NAMES[i], n)
                                  for i, n in enumerate(el.shells))),
     ]
     isotopes = [(iso, pct) for iso, pct, _major in el.isotopes]
@@ -168,20 +168,20 @@ def render_card(el, theme_name=None):
     sections = dict(card_data(el))
     y = 74
     w, h = doc.table(ix, y, sections['BASIC'], col1=150, col2=138, row_h=18,
-                     size=10, header=t('BASIC'))
+                     size=10, header=tc('BASIC'))
     y += h + 10
     w, h = doc.table(ix, y, sections['ATOM STRUCTURE'], col1=150, col2=138,
-                     row_h=18, size=10, header=t('ATOM STRUCTURE'))
+                     row_h=18, size=10, header=tc('ATOM STRUCTURE'))
     y += h + 12
 
-    doc.text(ix, y, t('ELECTRON CONFIGURATION'), size=11, weight='700', fill=th['accent'])
+    doc.text(ix, y, tc('ELECTRON CONFIGURATION'), size=11, weight='700', fill=th['accent'])
     y += 16
     doc.rect(ix, y - 12, info_w - 8, 20, fill=th['surface'], stroke=th['line'],
              sw=0.6, rx=4)
     doc.text(ix + 6, y + 2, el.config, size=10, fill=th['text'])
     y += 22
 
-    doc.text(ix, y, t('ISOTOPES'), size=11, weight='700', fill=th['accent'])
+    doc.text(ix, y, tc('ISOTOPES'), size=11, weight='700', fill=th['accent'])
     y += 15
     iso_txt = '   '.join('%s %s' % (iso, pct) for iso, pct in sections['ISOTOPES'])
     doc.text(ix, y, iso_txt, size=9, fill=th['muted'])
@@ -206,10 +206,10 @@ if __name__ == "__main__":
     assert d[0][0] == 'BASIC'
     assert ('Protons', '8') in dict(d)['ATOM STRUCTURE']
     assert render_card(E.by_z(26), 'light').startswith('<svg')
-    # hrvatski prijevod
+    # korak 1: UI hrvatski, ali kartica ostaje engleska (CARD_LOCALE=en)
     from core.i18n import set_locale
     set_locale('hr')
     dh = dict(card_data(E.by_z(8)))
-    assert ('Protoni', '8') in dh['ATOM STRUCTURE']
+    assert ('Protons', '8') in dh['ATOM STRUCTURE']   # kartica i dalje EN
     set_locale('en')
-    print("card.py OK — kartice i atomski modeli (en+hr) u", outdir)
+    print("card.py OK — kartice EN, UI neovisan; izlaz u", outdir)
